@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini City</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 2rem auto; padding: 0 1rem; text-align: center; }
+  pre { font: 1.35rem/1.15 monospace; letter-spacing: .12em; margin: 1rem 0; }
+  .pad { display: grid; grid-template-columns: repeat(3, 4rem); gap: .5rem; justify-content: center; }
+  button { font: inherit; font-size: 1.3rem; padding: .7rem; }
+</style>
+</head>
+<body>
+<h1>Mini City</h1>
+<p>Grab all 5 <b>$</b>. Every pickup calls one more cop <b>C</b>.</p>
+<pre id="screen"></pre>
+<p id="status" aria-live="polite"></p>
+<div class="pad">
+  <span></span><button data-k="w" aria-label="Up">↑</button><span></span>
+  <button data-k="a" aria-label="Left">←</button><button data-k="s" aria-label="Down">↓</button><button data-k="d" aria-label="Right">→</button>
+</div>
+<p><button id="restart">Restart</button></p>
+
+<script>
+  const MAP = [
+    "################",
+    "#......#.......#",
+    "#......#.......#",
+    "#..............#",
+    "#.####.###.###.#",
+    "#..............#",
+    "#......#.......#",
+    "#......#.......#",
+    "################",
+  ];
+  const $ = (id) => document.getElementById(id);
+  const same = (a, b) => a.x === b.x && a.y === b.y;
+  let player, cash, cops, score, turn, over;
+
+  function start() {
+    player = { x: 1, y: 3 };
+    cash = [[4, 1], [11, 2], [8, 3], [3, 5], [12, 6]].map(([x, y]) => ({ x, y }));
+    cops = []; score = 0; turn = 0; over = false;
+    draw();
+  }
+
+  function draw(msg = "") {
+    $("screen").textContent = MAP.map((row, y) => [...row].map((ch, x) => {
+      const p = { x, y };
+      return same(p, player) ? "@" : cops.some((c) => same(c, p)) ? "C" : cash.some((c) => same(c, p)) ? "$" : ch;
+    }).join("")).join("\n");
+    $("status").textContent = msg || `Cash ${score}/5 · cops ${cops.length}`;
+  }
+
+  function move(k) {
+    const d = { w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] }[k];
+    if (over || !d) return;
+    const nx = player.x + d[0], ny = player.y + d[1];
+    if (MAP[ny][nx] !== "#") { player.x = nx; player.y = ny; }
+    turn++;
+    let msg = "";
+
+    if (!cops.some((c) => same(c, player))) {
+      const i = cash.findIndex((c) => same(c, player));
+      if (i >= 0) { cash.splice(i, 1); score++; cops.push({ x: 14, y: 7 }); }
+      if (score === 5) { over = true; msg = "You got away with all the cash!"; }
+      else if (turn % 2 === 0) {            // cops move every second turn
+        for (const c of cops) {
+          let a = { x: c.x + Math.sign(player.x - c.x), y: c.y };
+          let b = { x: c.x, y: c.y + Math.sign(player.y - c.y) };
+          if (Math.abs(player.y - c.y) > Math.abs(player.x - c.x)) [a, b] = [b, a];
+          if (!same(a, c) && MAP[a.y][a.x] !== "#") { c.x = a.x; c.y = a.y; }
+          else if (!same(b, c) && MAP[b.y][b.x] !== "#") { c.x = b.x; c.y = b.y; }
+        }
+      }
+    }
+    if (!over && cops.some((c) => same(c, player))) { over = true; msg = `Busted! Cash: ${score}`; }
+    draw(msg);
+  }
+
+  document.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => move(b.dataset.k)));
+  document.addEventListener("keydown", (e) => {
+    const k = { ArrowUp: "w", ArrowDown: "s", ArrowLeft: "a", ArrowRight: "d" }[e.key] || e.key.toLowerCase();
+    if (e.key.startsWith("Arrow")) e.preventDefault();
+    move(k);
+  });
+  $("restart").addEventListener("click", start);
+  start();
+</script>
+</body>
+</html>
